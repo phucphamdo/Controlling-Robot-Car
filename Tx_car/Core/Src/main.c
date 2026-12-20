@@ -70,9 +70,11 @@ volatile int16_t control_turn = 0;
 
 uint32_t last_update_tick = 0;
 
+#ifdef HC05_ENABLE_AT_CONFIG
 volatile uint8_t at_rx[64] = {0};
 volatile uint16_t at_rx_len = 0;
 volatile HAL_StatusTypeDef at_tx_status;
+#endif
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -86,6 +88,7 @@ static void MX_USART1_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+#ifdef HC05_ENABLE_AT_CONFIG
 static void HC05_AT_Command(const char *cmd)
 {
     at_rx_len = 0;
@@ -115,6 +118,7 @@ static void HC05_AT_Command(const char *cmd)
         }
     }
 }
+#endif
 /* USER CODE END 0 */
 
 /**

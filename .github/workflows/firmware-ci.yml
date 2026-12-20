@@ -25,12 +25,13 @@ jobs:
             -lm -o test_firmware_sil
           ./test_firmware_sil
 
-      - name: Compile & Run RX UART Protocol Parser & Fuzz Recovery Suite
+      - name: Compile & Run RX UART Protocol Parser, SPSC Ring Buffer & Fuzz Recovery Suite
         run: |
           gcc -std=c99 -Wall -Wextra -Werror -O2 \
             -IRx_car/Core/Inc \
             tests/test_rx_protocol_and_loopback.c \
             Rx_car/Core/Src/protocol.c \
+            Rx_car/Core/Src/ring_buffer.c \
             -o test_rx_protocol
           ./test_rx_protocol
 

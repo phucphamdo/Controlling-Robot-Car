@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "protocol.h"
+#include "ring_buffer.h"
 
 static bool feed_string(ProtocolRx_t *rx, const char *s, int16_t *f, int16_t *t)
 {
@@ -119,12 +120,65 @@ static void test_overflow_fuzz_recovery(void)
     printf("[OK] RX Fuzz Recovery: survived 128-byte overflow stream & decoded 'F:40 T:-10'\n");
 }
 
+static void test_ring_buffer_and_burst_stream(void)
+{
+    RingBuffer_t rb;
+    RingBuffer_Init(&rb);
+    uint8_t byte = 0U;
+
+    /* Empty pop & NULL guards */
+    assert(!RingBuffer_Pop(&rb, &byte));
+    assert(RingBuffer_Count(&rb) == 0U);
+    assert(RingBuffer_OverflowCount(&rb) == 0U);
+    assert(!RingBuffer_Push(NULL, 0xAAU));
+    assert(!RingBuffer_Pop(NULL, &byte));
+    assert(!RingBuffer_Pop(&rb, NULL));
+
+    /* Fill to exact capacity (RX_RING_BUFFER_SIZE - 1) and verify overflow accounting */
+    for (uint16_t i = 0; i < RX_RING_BUFFER_SIZE - 1U; ++i) {
+        assert(RingBuffer_Push(&rb, (uint8_t)i));
+    }
+    assert(RingBuffer_Count(&rb) == RX_RING_BUFFER_SIZE - 1U);
+    assert(!RingBuffer_Push(&rb, 0xFFU));
+    assert(RingBuffer_OverflowCount(&rb) == 1U);
+
+    /* Drain half & wrap around across boundary */
+    for (uint16_t i = 0; i < 32U; ++i) {
+        assert(RingBuffer_Pop(&rb, &byte));
+        assert(byte == (uint8_t)i);
+    }
+    const char *burst = "F:55 T:-25\r\n";
+    for (size_t i = 0; burst[i] != '\0'; ++i) {
+        assert(RingBuffer_Push(&rb, (uint8_t)burst[i]));
+    }
+    for (uint16_t i = 32U; i < RX_RING_BUFFER_SIZE - 1U; ++i) {
+        assert(RingBuffer_Pop(&rb, &byte));
+        assert(byte == (uint8_t)i);
+    }
+
+    /* Stream burst packet from SPSC ring buffer into ProtocolRx parser */
+    ProtocolRx_t rx;
+    ProtocolRx_Init(&rx);
+    int16_t f = 0, t = 0;
+    bool decoded = false;
+    while (RingBuffer_Pop(&rb, &byte)) {
+        if (ProtocolRx_PushByte(&rx, byte, &f, &t)) {
+            decoded = true;
+        }
+    }
+    assert(decoded && f == 55 && t == -25);
+    assert(RingBuffer_Count(&rb) == 0U);
+
+    printf("[OK] RX RingBuffer: wrap-around, overflow=1 accounting & burst decode 'F:55 T:-25' passed\n");
+}
+
 int main(void)
 {
-    printf("=== Running Controlling-Robot-Car RX Protocol & Fuzz SIL Suite ===\n");
+    printf("=== Running Controlling-Robot-Car RX Protocol, RingBuffer & Fuzz SIL Suite ===\n");
     test_formatted_telemetry_packets();
     test_single_byte_rc_commands();
     test_overflow_fuzz_recovery();
-    printf("PASS: All RX UART protocol parser & robustness tests succeeded.\n");
+    test_ring_buffer_and_burst_stream();
+    printf("PASS: All RX UART protocol parser, SPSC ring buffer & robustness tests succeeded.\n");
     return 0;
 }

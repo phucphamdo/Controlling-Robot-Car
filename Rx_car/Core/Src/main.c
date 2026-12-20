@@ -24,6 +24,7 @@
 #include "hc05.h"
 #include "protocol.h"
 #include "motor.h"
+#include "ring_buffer.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -50,12 +51,15 @@ UART_HandleTypeDef huart1;
 HC05_t hc05;
 ProtocolRx_t protocol_rx;
 Motor_t motor;
+static RingBuffer_t uart_rx_ring;
+static uint8_t uart_rx_it_byte = 0U;
 
 volatile int16_t received_forward = 0;
 volatile int16_t received_turn = 0;
 volatile CarDirection_t current_direction = CAR_STOP;
 volatile uint32_t valid_packet_count = 0;
 volatile uint32_t last_packet_tick = 0;
+volatile uint32_t uart_error_count = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -106,8 +110,15 @@ int main(void)
   /* USER CODE BEGIN 2 */
   HC05_Init(&hc05, &huart1);
   ProtocolRx_Init(&protocol_rx);
+  RingBuffer_Init(&uart_rx_ring);
 
   if (Motor_Init(&motor, &htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+
+  /* Arm non-blocking interrupt-driven 1-byte UART RX into lock-free SPSC ring buffer. */
+  if (HAL_UART_Receive_IT(&huart1, &uart_rx_it_byte, 1U) != HAL_OK)
   {
     Error_Handler();
   }
@@ -125,10 +136,7 @@ int main(void)
     /* USER CODE BEGIN 3 */
     uint8_t rx_byte;
 
-    if (HC05_Receive(&hc05,
-                     &rx_byte,
-                     1,
-                     10) == HAL_OK)
+    while (RingBuffer_Pop(&uart_rx_ring, &rx_byte))
     {
       int16_t forward;
       int16_t turn;
@@ -338,7 +346,24 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART1)
+  {
+    (void)RingBuffer_Push(&uart_rx_ring, uart_rx_it_byte);
+    (void)HAL_UART_Receive_IT(&huart1, &uart_rx_it_byte, 1U);
+  }
+}
 
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+  if (huart->Instance == USART1)
+  {
+    uart_error_count++;
+    __HAL_UART_CLEAR_OREFLAG(huart);
+    (void)HAL_UART_Receive_IT(&huart1, &uart_rx_it_byte, 1U);
+  }
+}
 /* USER CODE END 4 */
 
 /**

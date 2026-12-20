@@ -32,7 +32,8 @@ flowchart LR
     ENC -- "UART / HC-05<br/>Bluetooth SPP" --> DEC
 
     subgraph RX["Mobile Chassis Receiver Node (Rx_car — STM32F103C8T6)"]
-        DEC["UART Protocol<br/>Parser &amp; Watchdog"] -- "(F, T) Vector" --> KIN["8-Direction Adaptive<br/>Curvature Kinematics"]
+        IRQ["USART1_IRQn + 64B<br/>SPSC Ring Buffer"] --> DEC["UART Protocol Parser<br/>&amp; 300 ms Failsafe"]
+        DEC -- "(F, T) Vector" --> KIN["8-Direction Adaptive<br/>Curvature Kinematics"]
         KIN -- "4x TIM PWM<br/>(CH1..CH4)" --> DRV["Dual H-Bridge<br/>Motor Drivers"]
         DRV --> MOT["4WD DC Motor<br/>Chassis (LF, RF, LR, RR)"]
     end
@@ -79,14 +80,14 @@ Controlling-Robot-Car/
 │       └── Src/                # Sensor driver, Kalman filter, quadratic mapping & UART framing
 ├── Rx_car/                     # STM32F103C8T6 Receiver Firmware (CubeMX .ioc + CMake)
 │   └── Core/
-│       ├── Inc/                # motor.h, protocol.h, hc05.h
-│       └── Src/                # Packet decoding, 4-channel TIM PWM & 8-direction motor kinematics
+│       ├── Inc/                # motor.h, protocol.h, ring_buffer.h, hc05.h
+│       └── Src/                # USART1 IRQ + 64B SPSC ring buffer, parser, 4-ch TIM PWM & kinematics
 ├── Report/                     # Full XeLaTeX Technical Report & TikZ / Draw.io FSM Schematics
 ├── Presentation/               # Academic Beamer LaTeX & Slide Deck (MLIoT Lab)
 ├── Demo/                       # Hardware-in-the-loop verification (FullDemo.mp4, uart.mp4, Wire.jpg)
 ├── tests/
 │   ├── test_firmware_sil.c             # TX C99 SIL unit tests (Kalman convergence, control law, framing)
-│   └── test_rx_protocol_and_loopback.c # RX UART streaming parser, 11 RC commands & overflow fuzz recovery
+│   └── test_rx_protocol_and_loopback.c # RX UART parser, 64B SPSC ring buffer, 11 RC cmds & fuzz recovery
 ├── tools/                              # 200 Hz IMU Kalman SNR (+18.39 dB) & 9-sector kinematics benchmark
 ├── LICENSE                             # MIT License
 └── .github/workflows/                  # Automated SIL unit test + ARM Cortex-M3 ELF cross-compile CI
@@ -96,12 +97,17 @@ Controlling-Robot-Car/
 
 ## Verified ARM Cortex-M3 Memory Footprint (`STM32F103C8T6` — 64 KB Flash / 20 KB SRAM)
 
-Measured via `arm-none-eabi-size` (`GNU Arm Embedded Toolchain 14.2.1`):
+Measured via `arm-none-eabi-size` (`GNU Arm Embedded Toolchain 14.2.1`, **0 compiler warnings** on both targets):
 
 | Target Binary | `.text` (B) | `.data` (B) | `.bss` (B) | Flash Used (`.text+.data`) | SRAM Used (`.data+.bss`) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | **`Tx_car.elf`** *(IMU + Kalman + HC-05)* | `24,372` | `92` | `2,260` | **`24,464 B` (`37.3%`)** | **`2,352 B` (`11.5%`)** |
-| **`Rx_car.elf`** *(Parser + 4-Ch PWM)* | `14,532` | `92` | `2,108` | **`14,624 B` (`22.3%`)** | **`2,200 B` (`10.7%`)** |
+| **`Rx_car.elf`** *(IRQ + RingBuf + 4-Ch PWM)* | `17,056` | `92` | `2,180` | **`17,148 B` (`26.2%`)** | **`2,272 B` (`11.1%`)** |
+
+**Receiver Safety & Real-Time Architecture:**
+- **Non-Blocking Interrupt RX + Lock-Free SPSC Ring Buffer (`Rx_car/Core/Src/ring_buffer.c`):** `USART1_IRQHandler` pushes each incoming byte into a 64-byte power-of-2 ring buffer (`HAL_UART_Receive_IT`) and recovers automatically from UART overrun/framing errors (`HAL_UART_ErrorCallback` clears `ORE` and re-arms RX).
+- **300 ms Bluetooth Failsafe Watchdog:** If no valid packet arrives for `> 300 ms`, `Rx_car` forces `Motor_Stop(&motor)` and resets commanded velocities to `(0, 0)` (`CAR_STOP`).
+- **Clean Zero-Warning Builds:** Unused `HC05_AT_Command` helper in `Tx_car/Core/Src/main.c` is guarded behind `#ifdef HC05_ENABLE_AT_CONFIG`.
 
 ---
 
@@ -114,11 +120,12 @@ gcc -std=c99 -Wall -Wextra -Werror -O2 -ITx_car/Core/Inc \
   Tx_car/Core/Src/control.c Tx_car/Core/Src/protocol.c -lm -o test_tx_sil && ./test_tx_sil
 
 gcc -std=c99 -Wall -Wextra -Werror -O2 -IRx_car/Core/Inc \
-  tests/test_rx_protocol_and_loopback.c Rx_car/Core/Src/protocol.c -o test_rx_sil && ./test_rx_sil
+  tests/test_rx_protocol_and_loopback.c Rx_car/Core/Src/protocol.c \
+  Rx_car/Core/Src/ring_buffer.c -o test_rx_sil && ./test_rx_sil
 
 python3 tools/kalman_control_benchmark.py --verify
 ```
-*(Benchmark achieves **+18.39 dB** accelerometer noise attenuation from `3.463°` raw RMSE down to `0.417°` filtered RMSE at `200 Hz`, with steady-state angle error `< 0.06°` under `+2.5°/s` gyroscope bias drift, and verified recovery from 128-byte overflow fuzzing on `Rx_car`.)*
+> **Verification Scope Note (SIL vs Hardware Bench):** The `+18.39 dB` attenuation figure (`3.463°` raw RMSE $\rightarrow$ `0.417°` filtered RMSE, `< 0.06°` bias error under `+2.5°/s` drift) is measured on the **synthetic 200 Hz Software-in-the-Loop (SIL) benchmark** (`tools/kalman_control_benchmark.py`), distinct from the physical Bluetooth/4WD chassis demonstrations recorded in `Demo/` (`FullDemo.mp4`, `uart.mp4`). The RX interrupt + ring-buffer upgrade is host-unit-tested and cross-compiled cleanly for Cortex-M3; re-flashing and physical RF-loss timing verification remain recommended before field use.
 
 ### 2. Cross-Compile STM32F103 Target Firmware
 
@@ -149,4 +156,6 @@ Released under the [MIT License](./LICENSE). Copyright (c) 2026 Phạm Đỗ H�
 Developed as the Capstone Embedded C Project at **Machine Learning & IoT Lab (MLIoT Lab)** — **Ho Chi Minh City University of Technology (HCMUT – VNU-HCM)**.
 
 - **Advisor / Mentor:** Võ Quang Vinh
-- **Engineering Team:** Phạm Đỗ Hồng Phúc · Nguyễn Công Tú · Mạch Viễn An · Nguyễn Phúc Khải
+- **Engineering Team:**
+  - **Phạm Đỗ Hồng Phúc** — *Embedded C firmware architecture, TX/RX SIL verification suites (`tests/`), Kalman DSP benchmark (`tools/`), CI pipeline, and non-blocking `USART1_IRQn` + ring-buffer refactor*
+  - **Nguyễn Công Tú · Mạch Viễn An · Nguyễn Phúc Khải** — *Collaborative team hardware integration, chassis wiring, STM32CubeMX peripheral bring-up, report & demo presentation*
