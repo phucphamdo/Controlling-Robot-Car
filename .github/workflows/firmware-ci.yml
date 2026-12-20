@@ -1,4 +1,4 @@
-name: Embedded Firmware SIL & ARM Cortex-M3 Cross-Compile CI
+name: CI
 
 on:
   push:
@@ -7,56 +7,47 @@ on:
     branches: [ main ]
 
 jobs:
-  firmware-sil-tests:
-    name: GCC SIL Unit Tests (TX + RX) & 200 Hz Kalman DSP Benchmark
+  host-tests:
+    name: Host tests
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Compile & Run TX Firmware C99 SIL Unit Test Suite
+      - name: Tx tests
         run: |
-          gcc -std=c99 -Wall -Wextra -Werror -O2 \
-            -ITx_car/Core/Inc \
-            tests/test_firmware_sil.c \
-            Tx_car/Core/Src/kalman.c \
-            Tx_car/Core/Src/control.c \
-            Tx_car/Core/Src/protocol.c \
-            -lm -o test_firmware_sil
-          ./test_firmware_sil
+          gcc -std=c99 -Wall -Wextra -Werror -O2 -ITx_car/Core/Inc \
+            tests/test_firmware_sil.c Tx_car/Core/Src/kalman.c \
+            Tx_car/Core/Src/control.c Tx_car/Core/Src/protocol.c -lm -o test_tx
+          ./test_tx
 
-      - name: Compile & Run RX UART Protocol Parser, SPSC Ring Buffer & Fuzz Recovery Suite
+      - name: Rx tests
         run: |
-          gcc -std=c99 -Wall -Wextra -Werror -O2 \
-            -IRx_car/Core/Inc \
-            tests/test_rx_protocol_and_loopback.c \
-            Rx_car/Core/Src/protocol.c \
-            Rx_car/Core/Src/ring_buffer.c \
-            -o test_rx_protocol
-          ./test_rx_protocol
+          gcc -std=c99 -Wall -Wextra -Werror -O2 -IRx_car/Core/Inc \
+            tests/test_rx_protocol_and_loopback.c Rx_car/Core/Src/protocol.c \
+            Rx_car/Core/Src/ring_buffer.c -o test_rx
+          ./test_rx
 
-      - name: Run 200 Hz IMU Kalman SNR & Kinematics Verification Benchmark
+      - name: Kalman benchmark
         run: python3 tools/kalman_control_benchmark.py --verify
 
-  stm32-arm-cross-compile:
-    name: ARM Cortex-M3 Cross-Compile (Tx_car.elf & Rx_car.elf)
+  arm-build:
+    name: ARM build
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install GNU Arm Embedded Toolchain, CMake & Ninja
+      - name: Install toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc-arm-none-eabi cmake ninja-build
 
-      - name: Cross-Compile Tx_car.elf (STM32F103C8T6) & Report Flash/SRAM
+      - name: Build Tx_car
         run: |
           cmake -S Tx_car -B build_tx -G Ninja
           cmake --build build_tx
           arm-none-eabi-size build_tx/Tx_car.elf
 
-      - name: Cross-Compile Rx_car.elf (STM32F103C8T6) & Report Flash/SRAM
+      - name: Build Rx_car
         run: |
           cmake -S Rx_car -B build_rx -G Ninja
           cmake --build build_rx

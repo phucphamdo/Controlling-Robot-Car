@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Closed-Loop IMU Kalman Sensor Fusion & 8-Direction Kinematics Benchmark
-=======================================================================
-Evaluates the dynamic SNR improvement (noise attenuation in dB) of the firmware's
-2-state discrete Kalman filter under realistic accelerometer vibration + gyro bias,
-and validates all 9 kinematic sectors of the Adaptive Curvature Drive mixer.
+Simulates a 200 Hz IMU (noisy accelerometer + gyro bias) and checks how much the
+2-state Kalman filter from Tx_car reduces the angle error. Also checks that the
+motor mixer gives the expected direction for each of the 9 driving states.
+This is a simulation, not data from the real car.
 """
 
 import argparse

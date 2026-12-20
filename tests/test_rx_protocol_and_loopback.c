@@ -1,14 +1,7 @@
 /*
- * Software-in-the-Loop (SIL) Verification Suite for RX UART Protocol Parser & Fuzz Recovery
- * =========================================================================================
- * Directly links and tests production STM32 Receiver C module:
- *   - Rx_car/Core/Src/protocol.c (ProtocolRx_Init, ProtocolRx_PushByte)
- *
- * Verifies:
- *   1. Streaming byte-by-byte decoding of formatted "F:<int> T:<int>\n" & "\r\n" frames
- *   2. All 11 immediate single-byte Bluetooth RC commands ('F','B','L','R','G','I','H','J','S','D','0')
- *   3. 'F' disambiguation (standalone Forward command vs prefix of "F:..." framed packet)
- *   4. Buffer overflow fuzz resilience (128 garbage bytes followed by a valid telemetry frame)
+ * Host-side tests for the Rx_car code: protocol parser (protocol.c) and the
+ * UART ring buffer (ring_buffer.c). Covers framed packets, the single-letter
+ * commands, garbage input, and ring buffer wrap-around/overflow.
  */
 
 #include <assert.h>

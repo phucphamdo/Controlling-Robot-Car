@@ -1,10 +1,6 @@
 /*
- * Software-in-the-Loop (SIL) Firmware Verification Suite
- * ======================================================
- * Directly links and tests production STM32 Transmitter C modules:
- *   - Tx_car/Core/Src/kalman.c   (2-State Discrete Linear Kalman Filter)
- *   - Tx_car/Core/Src/control.c  (Piecewise Quadratic Deadzone Mapping)
- *   - Tx_car/Core/Src/protocol.c (Bounded ASCII Telemetry Serializer)
+ * Host-side tests for the Tx_car code (kalman.c, control.c, protocol.c).
+ * Build with plain gcc, no board needed.
  */
 
 #include <assert.h>
