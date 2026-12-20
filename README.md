@@ -84,24 +84,41 @@ Controlling-Robot-Car/
 ├── Report/                     # Full XeLaTeX Technical Report & TikZ / Draw.io FSM Schematics
 ├── Presentation/               # Academic Beamer LaTeX & Slide Deck (MLIoT Lab)
 ├── Demo/                       # Hardware-in-the-loop verification (FullDemo.mp4, uart.mp4, Wire.jpg)
-├── tests/test_firmware_sil.c   # Host GCC C99 Software-in-the-Loop (SIL) unit & numerical verification suite
-├── tools/                      # 200 Hz IMU Kalman SNR (+18.39 dB) & 9-sector kinematics benchmark
-└── .github/workflows/          # Automated GitHub Actions Firmware SIL & DSP Verification CI
+├── tests/
+│   ├── test_firmware_sil.c             # TX C99 SIL unit tests (Kalman convergence, control law, framing)
+│   └── test_rx_protocol_and_loopback.c # RX UART streaming parser, 11 RC commands & overflow fuzz recovery
+├── tools/                              # 200 Hz IMU Kalman SNR (+18.39 dB) & 9-sector kinematics benchmark
+├── LICENSE                             # MIT License
+└── .github/workflows/                  # Automated SIL unit test + ARM Cortex-M3 ELF cross-compile CI
 ```
+
+---
+
+## Verified ARM Cortex-M3 Memory Footprint (`STM32F103C8T6` — 64 KB Flash / 20 KB SRAM)
+
+Measured via `arm-none-eabi-size` (`GNU Arm Embedded Toolchain 14.2.1`):
+
+| Target Binary | `.text` (B) | `.data` (B) | `.bss` (B) | Flash Used (`.text+.data`) | SRAM Used (`.data+.bss`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **`Tx_car.elf`** *(IMU + Kalman + HC-05)* | `24,372` | `92` | `2,260` | **`24,464 B` (`37.3%`)** | **`2,352 B` (`11.5%`)** |
+| **`Rx_car.elf`** *(Parser + 4-Ch PWM)* | `14,532` | `92` | `2,108` | **`14,624 B` (`22.3%`)** | **`2,200 B` (`10.7%`)** |
 
 ---
 
 ## Software-in-the-Loop (SIL) Verification & Target Build
 
-### 1. Run Host C99 SIL Unit Tests & 200 Hz Kalman SNR Benchmark
+### 1. Run Host C99 SIL Unit Tests (TX + RX) & 200 Hz Kalman SNR Benchmark
 ```bash
 gcc -std=c99 -Wall -Wextra -Werror -O2 -ITx_car/Core/Inc \
   tests/test_firmware_sil.c Tx_car/Core/Src/kalman.c \
-  Tx_car/Core/Src/control.c Tx_car/Core/Src/protocol.c -lm -o test_sil && ./test_sil
+  Tx_car/Core/Src/control.c Tx_car/Core/Src/protocol.c -lm -o test_tx_sil && ./test_tx_sil
+
+gcc -std=c99 -Wall -Wextra -Werror -O2 -IRx_car/Core/Inc \
+  tests/test_rx_protocol_and_loopback.c Rx_car/Core/Src/protocol.c -o test_rx_sil && ./test_rx_sil
 
 python3 tools/kalman_control_benchmark.py --verify
 ```
-*(Benchmark achieves **+18.39 dB** accelerometer noise attenuation from `3.463°` raw RMSE down to `0.417°` filtered RMSE at `200 Hz`, with steady-state angle error `< 0.06°` under `+2.5°/s` gyroscope bias drift.)*
+*(Benchmark achieves **+18.39 dB** accelerometer noise attenuation from `3.463°` raw RMSE down to `0.417°` filtered RMSE at `200 Hz`, with steady-state angle error `< 0.06°` under `+2.5°/s` gyroscope bias drift, and verified recovery from 128-byte overflow fuzzing on `Rx_car`.)*
 
 ### 2. Cross-Compile STM32F103 Target Firmware
 
@@ -118,6 +135,12 @@ cmake --build Rx_car/build
 ```
 
 Flash the generated `.elf`/`.bin` binaries onto each **STM32F103C8T6 Blue Pill** board via `ST-LINK` (`STM32_Programmer_CLI` or `OpenOCD`).
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE). Copyright (c) 2026 Phạm Đỗ Hồng Phúc.
 
 ---
 

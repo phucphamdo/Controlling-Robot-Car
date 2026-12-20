@@ -1,4 +1,4 @@
-name: Embedded Firmware SIL & Control Verification CI
+name: Embedded Firmware SIL & ARM Cortex-M3 Cross-Compile CI
 
 on:
   push:
@@ -8,13 +8,13 @@ on:
 
 jobs:
   firmware-sil-tests:
-    name: GCC Software-in-the-Loop Unit Tests & Kalman DSP Benchmark
+    name: GCC SIL Unit Tests (TX + RX) & 200 Hz Kalman DSP Benchmark
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Compile & Run Firmware C99 SIL Unit Test Suite
+      - name: Compile & Run TX Firmware C99 SIL Unit Test Suite
         run: |
           gcc -std=c99 -Wall -Wextra -Werror -O2 \
             -ITx_car/Core/Inc \
@@ -25,5 +25,38 @@ jobs:
             -lm -o test_firmware_sil
           ./test_firmware_sil
 
+      - name: Compile & Run RX UART Protocol Parser & Fuzz Recovery Suite
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -O2 \
+            -IRx_car/Core/Inc \
+            tests/test_rx_protocol_and_loopback.c \
+            Rx_car/Core/Src/protocol.c \
+            -o test_rx_protocol
+          ./test_rx_protocol
+
       - name: Run 200 Hz IMU Kalman SNR & Kinematics Verification Benchmark
         run: python3 tools/kalman_control_benchmark.py --verify
+
+  stm32-arm-cross-compile:
+    name: ARM Cortex-M3 Cross-Compile (Tx_car.elf & Rx_car.elf)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install GNU Arm Embedded Toolchain, CMake & Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi cmake ninja-build
+
+      - name: Cross-Compile Tx_car.elf (STM32F103C8T6) & Report Flash/SRAM
+        run: |
+          cmake -S Tx_car -B build_tx -G Ninja
+          cmake --build build_tx
+          arm-none-eabi-size build_tx/Tx_car.elf
+
+      - name: Cross-Compile Rx_car.elf (STM32F103C8T6) & Report Flash/SRAM
+        run: |
+          cmake -S Rx_car -B build_rx -G Ninja
+          cmake --build build_rx
+          arm-none-eabi-size build_rx/Rx_car.elf
