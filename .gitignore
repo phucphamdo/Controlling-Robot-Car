@@ -1,4 +1,3 @@
-```gitignore
 # ============================================================
 # STM32 + CMake + Ninja
 # ============================================================
@@ -114,7 +113,6 @@ desktop.ini
 .env
 .env.*
 !.env.example
-```
 
 # Editor & LaTeX temporary files
 ~$*
@@ -123,3 +121,8 @@ desktop.ini
 *.synctex.gz
 *_backup.*
 
+
+# Host test & Python caches
+__pycache__/
+*.py[cod]
+*.exe
