@@ -7,6 +7,10 @@
 [![Build](https://img.shields.io/badge/Build-CMake_%2B_arm--none--eabi--gcc-064F8C?style=flat-square&logo=cmake&logoColor=white)](./Tx_car/CMakeLists.txt)
 [![Institution](https://img.shields.io/badge/HCMUT_(VNU--HCM)-MLIoT_Lab-0284C7?style=flat-square)](./Report)
 
+<div align="center">
+  <img src="./assets/robot-car-kalman-anim.svg" width="100%" alt="Live Dual-STM32 Kalman IMU Sensor Fusion & 4WD Adaptive Curvature Robot Control" />
+</div>
+
 ## Abstract
 
 This repository presents the end-to-end hardware architecture, embedded C firmware, mathematical control formulation, and experimental validation of a **wireless gesture-controlled four-wheel-drive (4WD) robotic vehicle** built on a dual-microcontroller **STM32F103C8T6 (ARM Cortex-M3)** platform.
