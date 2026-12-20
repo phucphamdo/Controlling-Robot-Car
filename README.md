@@ -1,5 +1,6 @@
 # Wireless Gesture-Controlled Mobile Robot via 6-DoF IMU Kalman Sensor Fusion & Adaptive Curvature PWM Drive
 
+[![Firmware CI](https://github.com/phucphamdo/Controlling-Robot-Car/actions/workflows/firmware-ci.yml/badge.svg)](https://github.com/phucphamdo/Controlling-Robot-Car/actions/workflows/firmware-ci.yml)
 [![MCU](https://img.shields.io/badge/MCU-Dual_STM32F103C8T6_(ARM_Cortex--M3)-03234B?style=flat-square&logo=stmicroelectronics&logoColor=white)](https://www.st.com/en/microcontrollers-microprocessors/stm32f103c8.html)
 [![Language](https://img.shields.io/badge/Firmware-Embedded_C_(STM32_HAL)-00599C?style=flat-square&logo=c&logoColor=white)](./Tx_car)
 [![DSP](https://img.shields.io/badge/Sensor_Fusion-2--State_Discrete_Kalman_Filter-D97706?style=flat-square)](./Tx_car/Core/Src/kalman.c)
@@ -78,12 +79,27 @@ Controlling-Robot-Car/
 │       └── Src/                # Packet decoding, 4-channel TIM PWM & 8-direction motor kinematics
 ├── Report/                     # Full XeLaTeX Technical Report & TikZ / Draw.io FSM Schematics
 ├── Presentation/               # Academic Beamer LaTeX & Slide Deck (MLIoT Lab)
-└── Demo/                       # Hardware-in-the-loop verification (FullDemo.mp4, uart.mp4, Wire.jpg)
+├── Demo/                       # Hardware-in-the-loop verification (FullDemo.mp4, uart.mp4, Wire.jpg)
+├── tests/test_firmware_sil.c   # Host GCC C99 Software-in-the-Loop (SIL) unit & numerical verification suite
+├── tools/                      # 200 Hz IMU Kalman SNR (+18.39 dB) & 9-sector kinematics benchmark
+└── .github/workflows/          # Automated GitHub Actions Firmware SIL & DSP Verification CI
 ```
 
 ---
 
-## Build & Reproduction
+## Software-in-the-Loop (SIL) Verification & Target Build
+
+### 1. Run Host C99 SIL Unit Tests & 200 Hz Kalman SNR Benchmark
+```bash
+gcc -std=c99 -Wall -Wextra -Werror -O2 -ITx_car/Core/Inc \
+  tests/test_firmware_sil.c Tx_car/Core/Src/kalman.c \
+  Tx_car/Core/Src/control.c Tx_car/Core/Src/protocol.c -lm -o test_sil && ./test_sil
+
+python3 tools/kalman_control_benchmark.py --verify
+```
+*(Benchmark achieves **+18.39 dB** accelerometer noise attenuation from `3.463°` raw RMSE down to `0.417°` filtered RMSE at `200 Hz`, with steady-state angle error `< 0.06°` under `+2.5°/s` gyroscope bias drift.)*
+
+### 2. Cross-Compile STM32F103 Target Firmware
 
 Both `Tx_car` and `Rx_car` provide standalone `CMakeLists.txt` configurations compatible with the **GNU Arm Embedded Toolchain (`arm-none-eabi-gcc`)** and **STM32CubeMX** (`.ioc`):
 

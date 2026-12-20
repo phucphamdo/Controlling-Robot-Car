@@ -1,0 +1,29 @@
+name: Embedded Firmware SIL & Control Verification CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  firmware-sil-tests:
+    name: GCC Software-in-the-Loop Unit Tests & Kalman DSP Benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Compile & Run Firmware C99 SIL Unit Test Suite
+        run: |
+          gcc -std=c99 -Wall -Wextra -Werror -O2 \
+            -ITx_car/Core/Inc \
+            tests/test_firmware_sil.c \
+            Tx_car/Core/Src/kalman.c \
+            Tx_car/Core/Src/control.c \
+            Tx_car/Core/Src/protocol.c \
+            -lm -o test_firmware_sil
+          ./test_firmware_sil
+
+      - name: Run 200 Hz IMU Kalman SNR & Kinematics Verification Benchmark
+        run: python3 tools/kalman_control_benchmark.py --verify
