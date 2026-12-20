@@ -115,3 +115,11 @@ desktop.ini
 .env.*
 !.env.example
 ```
+
+# Editor & LaTeX temporary files
+~$*
+.$*
+*.bkp
+*.synctex.gz
+*_backup.*
+
